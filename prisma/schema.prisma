@@ -1,0 +1,319 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── SCHOOL ───────────────────────────────────────────────────────────────────
+model School {
+  id            String   @id @default(uuid())
+  name          String
+  code          String   @unique
+  address       String?
+  city          String?
+  phone         String?
+  email         String?
+  logoUrl       String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  users         SchoolUser[]
+  classes       Class[]
+  students      Student[]
+  feeStructures FeeStructure[]
+  payments      Payment[]
+  notifications NotificationLog[]
+  academicYears AcademicYear[]
+}
+
+// ─── ACADEMIC YEAR ────────────────────────────────────────────────────────────
+model AcademicYear {
+  id        String   @id @default(uuid())
+  schoolId  String
+  label     String
+  startDate DateTime
+  endDate   DateTime
+  isCurrent Boolean  @default(false)
+
+  school    School     @relation(fields: [schoolId], references: [id])
+  classes   Class[]
+  grades    Grade[]
+  bulletins Bulletin[]
+  payments  Payment[]
+  terms     Term[]
+
+  @@unique([schoolId, label])
+}
+
+// ─── USER (global, cross-school) ──────────────────────────────────────────────
+model User {
+  id           String   @id @default(uuid())
+  email        String?  @unique
+  phone        String?  @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  schoolUsers SchoolUser[]
+  parentLinks ParentStudent[]
+  sentNotifs  NotificationLog[] @relation("SentBy")
+}
+
+// ─── SCHOOL USER (rôle par école) ─────────────────────────────────────────────
+model SchoolUser {
+  id        String   @id @default(uuid())
+  userId    String
+  schoolId  String?
+  role      Role
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user    User           @relation(fields: [userId], references: [id])
+  school  School?        @relation(fields: [schoolId], references: [id])
+  classes ClassTeacher[]
+
+  @@unique([userId, schoolId, role])
+}
+
+enum Role {
+  super_admin
+  school_admin
+  teacher
+  parent
+}
+
+// ─── CLASS ────────────────────────────────────────────────────────────────────
+model Class {
+  id             String   @id @default(uuid())
+  schoolId       String
+  academicYearId String
+  name           String
+  level          String?
+  createdAt      DateTime @default(now())
+
+  school       School         @relation(fields: [schoolId], references: [id])
+  academicYear AcademicYear   @relation(fields: [academicYearId], references: [id])
+  students     Student[]
+  teachers     ClassTeacher[]
+  subjects     Subject[]
+  bulletins    Bulletin[]
+
+  @@unique([schoolId, academicYearId, name])
+}
+
+// ─── CLASS TEACHER ────────────────────────────────────────────────────────────
+model ClassTeacher {
+  id            String  @id @default(uuid())
+  classId       String
+  schoolUserId  String
+  isMainTeacher Boolean @default(false)
+
+  class      Class      @relation(fields: [classId], references: [id])
+  schoolUser SchoolUser @relation(fields: [schoolUserId], references: [id])
+
+  @@unique([classId, schoolUserId])
+}
+
+// ─── SUBJECT ──────────────────────────────────────────────────────────────────
+model Subject {
+  id          String @id @default(uuid())
+  classId     String
+  name        String
+  coefficient Int    @default(1)
+
+  class  Class   @relation(fields: [classId], references: [id])
+  grades Grade[]
+
+  @@unique([classId, name])
+}
+
+// ─── STUDENT ──────────────────────────────────────────────────────────────────
+model Student {
+  id          String    @id @default(uuid())
+  schoolId    String
+  classId     String?
+  matricule   String
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime?
+  gender      String?
+  photoUrl    String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  school      School          @relation(fields: [schoolId], references: [id])
+  class       Class?          @relation(fields: [classId], references: [id])
+  parentLinks ParentStudent[]
+  grades      Grade[]
+  bulletins   Bulletin[]
+  payments    Payment[]
+
+  @@unique([schoolId, matricule])
+}
+
+// ─── PARENT-STUDENT (cross-school) ────────────────────────────────────────────
+model ParentStudent {
+  id        String   @id @default(uuid())
+  parentId  String
+  studentId String
+  schoolId  String
+  relation  String?
+  isMain    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  parent  User    @relation(fields: [parentId], references: [id])
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@unique([parentId, studentId])
+}
+
+// ─── TERM (trimestre/semestre) ────────────────────────────────────────────────
+model Term {
+  id             String   @id @default(uuid())
+  academicYearId String
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  isCurrent      Boolean  @default(false)
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  grades       Grade[]
+  bulletins    Bulletin[]
+
+  @@unique([academicYearId, name])
+}
+
+// ─── GRADE ────────────────────────────────────────────────────────────────────
+model Grade {
+  id             String   @id @default(uuid())
+  studentId      String
+  subjectId      String
+  termId         String
+  academicYearId String
+  schoolId       String
+  value          Float
+  type           String?
+  comment        String?
+  enteredBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  student      Student      @relation(fields: [studentId], references: [id])
+  subject      Subject      @relation(fields: [subjectId], references: [id])
+  term         Term         @relation(fields: [termId], references: [id])
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+}
+
+// ─── BULLETIN ─────────────────────────────────────────────────────────────────
+model Bulletin {
+  id               String    @id @default(uuid())
+  studentId        String
+  classId          String
+  termId           String
+  academicYearId   String
+  schoolId         String
+  average          Float
+  rank             Int?
+  totalStudents    Int?
+  teacherComment   String?
+  principalComment String?
+  isPublished      Boolean   @default(false)
+  publishedAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  student      Student      @relation(fields: [studentId], references: [id])
+  class        Class        @relation(fields: [classId], references: [id])
+  term         Term         @relation(fields: [termId], references: [id])
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+
+  @@unique([studentId, termId])
+}
+
+// ─── FEE STRUCTURE ────────────────────────────────────────────────────────────
+model FeeStructure {
+  id             String    @id @default(uuid())
+  schoolId       String
+  academicYearId String?
+  name           String
+  amount         Float
+  currency       String    @default("XOF")
+  dueDate        DateTime?
+  isRecurring    Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  school   School    @relation(fields: [schoolId], references: [id])
+  payments Payment[]
+}
+
+// ─── PAYMENT ──────────────────────────────────────────────────────────────────
+model Payment {
+  id             String        @id @default(uuid())
+  studentId      String
+  schoolId       String
+  academicYearId String?
+  feeStructureId String?
+  parentId       String?
+  amount         Float
+  currency       String        @default("XOF")
+  status         PaymentStatus @default(PENDING)
+  provider       String        @default("mock")
+  providerRef    String?
+  paymentMethod  String?
+  paidAt         DateTime?
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  student      Student       @relation(fields: [studentId], references: [id])
+  school       School        @relation(fields: [schoolId], references: [id])
+  academicYear AcademicYear? @relation(fields: [academicYearId], references: [id])
+  feeStructure FeeStructure? @relation(fields: [feeStructureId], references: [id])
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// ─── NOTIFICATION LOG ─────────────────────────────────────────────────────────
+model NotificationLog {
+  id          String              @id @default(uuid())
+  schoolId    String?
+  recipientId String
+  sentById    String?
+  channel     NotificationChannel
+  status      NotificationStatus  @default(PENDING)
+  subject     String?
+  body        String
+  metadata    Json?
+  sentAt      DateTime?
+  createdAt   DateTime            @default(now())
+
+  school School? @relation(fields: [schoolId], references: [id])
+  sentBy User?   @relation("SentBy", fields: [sentById], references: [id])
+}
+
+enum NotificationChannel {
+  SMS
+  WHATSAPP
+  EMAIL
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
